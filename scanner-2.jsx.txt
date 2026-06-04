@@ -1,0 +1,300 @@
+import { useState } from "react";
+
+const FILTERS = {
+  minVolume: 2.0,
+  minConfidence: 70,
+  rsiShortMin: 55,
+  rsiLongMax: 50,
+};
+
+const initialSignals = [
+  { id: 1, pair: "FTM", direction: "SHORT", price: 0.6994, volume: 3.52, rsi: 50.9, confidence: 75, sl: -1.13, tp1: 1.51, tp2: 2.27, slPrice: 0.707329, tp1Price: 0.688829, tp2Price: 0.683543 },
+  { id: 2, pair: "DOT", direction: "LONG", price: 1.118, volume: 0.68, rsi: 52.9, confidence: 65, sl: -1.59, tp1: 2.12, tp2: 3.18, slPrice: 1.1002, tp1Price: 1.1417, tp2Price: 1.1536 },
+  { id: 3, pair: "NEAR", direction: "LONG", price: 2.871, volume: 0.57, rsi: 56.6, confidence: 60, sl: -1.5, tp1: 2.0, tp2: 3.0, slPrice: 2.828, tp1Price: 2.928, tp2Price: 2.957 },
+  { id: 4, pair: "IMX", direction: "LONG", price: 0.1554, volume: 0.66, rsi: 54.0, confidence: 60, sl: -1.5, tp1: 2.0, tp2: 3.0, slPrice: 0.1531, tp1Price: 0.1585, tp2Price: 0.1601 },
+  { id: 5, pair: "TAO", direction: "LONG", price: 228.5, volume: 0.25, rsi: 49.0, confidence: 65, sl: -1.73, tp1: 2.30, tp2: 3.45, slPrice: 224.557, tp1Price: 233.757, tp2Price: 236.385 },
+  { id: 6, pair: "GRT", direction: "LONG", price: 0.02356, volume: 0.08, rsi: 51.3, confidence: 55, sl: -1.53, tp1: 2.04, tp2: 3.06, slPrice: 0.02320, tp1Price: 0.02404, tp2Price: 0.02438 },
+  { id: 7, pair: "WIF", direction: "LONG", price: 0.193, volume: 1.98, rsi: 58.6, confidence: 68, sl: -1.4, tp1: 1.9, tp2: 2.8, slPrice: 0.1903, tp1Price: 0.1967, tp2Price: 0.1984 },
+];
+
+function passesFilters(sig, filters) {
+  const reasons = [];
+  const passes = [];
+
+  if (sig.volume >= filters.minVolume) passes.push("✅ Volumen fuerte");
+  else reasons.push(`❌ Volumen bajo (×${sig.volume} < ×${filters.minVolume})`);
+
+  if (sig.confidence >= filters.minConfidence) passes.push("✅ Confianza alta");
+  else reasons.push(`❌ Confianza baja (${sig.confidence}% < ${filters.minConfidence}%)`);
+
+  if (sig.direction === "SHORT" && sig.rsi >= filters.rsiShortMin) passes.push("✅ RSI zona SHORT");
+  else if (sig.direction === "SHORT" && sig.rsi < filters.rsiShortMin) reasons.push(`⚠️ RSI ${sig.rsi} no ideal para SHORT`);
+
+  if (sig.direction === "LONG" && sig.rsi <= filters.rsiLongMax) passes.push("✅ RSI zona LONG");
+  else if (sig.direction === "LONG" && sig.rsi > filters.rsiLongMax) reasons.push(`⚠️ RSI ${sig.rsi} algo alto para LONG`);
+
+  const ok = sig.volume >= filters.minVolume && sig.confidence >= filters.minConfidence;
+  return { ok, passes, reasons };
+}
+
+export default function Scanner() {
+  const [signals, setSignals] = useState(initialSignals);
+  const [showAll, setShowAll] = useState(false);
+  const [filters, setFilters] = useState(FILTERS);
+  const [adding, setAdding] = useState(false);
+  const [newSig, setNewSig] = useState({ pair: "", direction: "LONG", price: "", volume: "", rsi: "", confidence: "", sl: "", tp1: "", tp2: "" });
+  const [scanning, setScanning] = useState(false);
+
+  const analyzed = signals.map(s => ({ ...s, ...passesFilters(s, filters) }));
+  const good = analyzed.filter(s => s.ok);
+  const bad = analyzed.filter(s => !s.ok);
+  const displayed = showAll ? analyzed : good;
+
+  function handleScan() {
+    setScanning(true);
+    setTimeout(() => setScanning(false), 1200);
+  }
+
+  function addSignal() {
+    if (!newSig.pair || !newSig.volume || !newSig.rsi || !newSig.confidence) return;
+    setSignals(prev => [...prev, {
+      id: Date.now(),
+      pair: newSig.pair.toUpperCase(),
+      direction: newSig.direction,
+      price: parseFloat(newSig.price) || 0,
+      volume: parseFloat(newSig.volume),
+      rsi: parseFloat(newSig.rsi),
+      confidence: parseInt(newSig.confidence),
+      sl: parseFloat(newSig.sl) || -1.5,
+      tp1: parseFloat(newSig.tp1) || 2.0,
+      tp2: parseFloat(newSig.tp2) || 3.0,
+      slPrice: 0, tp1Price: 0, tp2Price: 0,
+    }]);
+    setNewSig({ pair: "", direction: "LONG", price: "", volume: "", rsi: "", confidence: "", sl: "", tp1: "", tp2: "" });
+    setAdding(false);
+  }
+
+  function removeSignal(id) {
+    setSignals(prev => prev.filter(s => s.id !== id));
+  }
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "#080c14",
+      fontFamily: "'Courier New', monospace",
+      color: "#e0e0e0",
+      padding: "16px",
+      maxWidth: 480,
+      margin: "0 auto",
+    }}>
+      <div style={{ textAlign: "center", marginBottom: 20 }}>
+        <div style={{ fontSize: 11, letterSpacing: 6, color: "#00ffcc", marginBottom: 4 }}>CRYPTO</div>
+        <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: 3, color: "#fff" }}>SIGNAL SCANNER</div>
+        <div style={{ fontSize: 11, color: "#555", marginTop: 2 }}>Solo señales que cumplen los filtros</div>
+      </div>
+
+      <div style={{
+        background: "#0d1520",
+        border: "1px solid #1a2a3a",
+        borderRadius: 10,
+        padding: "12px 16px",
+        marginBottom: 14,
+        display: "grid",
+        gridTemplateColumns: "1fr 1fr",
+        gap: 10,
+      }}>
+        <div>
+          <div style={{ fontSize: 10, color: "#00ffcc", marginBottom: 4 }}>VOL MÍNIMO ×</div>
+          <input
+            type="number" step="0.1" value={filters.minVolume}
+            onChange={e => setFilters(f => ({ ...f, minVolume: parseFloat(e.target.value) || 0 }))}
+            style={{ width: "100%", background: "#111c2a", border: "1px solid #1e3048", color: "#fff", padding: "6px 8px", borderRadius: 6, fontSize: 14, boxSizing: "border-box" }}
+          />
+        </div>
+        <div>
+          <div style={{ fontSize: 10, color: "#00ffcc", marginBottom: 4 }}>CONFIANZA MÍN %</div>
+          <input
+            type="number" value={filters.minConfidence}
+            onChange={e => setFilters(f => ({ ...f, minConfidence: parseInt(e.target.value) || 0 }))}
+            style={{ width: "100%", background: "#111c2a", border: "1px solid #1e3048", color: "#fff", padding: "6px 8px", borderRadius: 6, fontSize: 14, boxSizing: "border-box" }}
+          />
+        </div>
+      </div>
+
+      <button onClick={handleScan} style={{
+        width: "100%",
+        padding: "14px",
+        background: scanning ? "#009977" : "#00ffcc",
+        color: "#000",
+        border: "none",
+        borderRadius: 10,
+        fontSize: 16,
+        fontWeight: 900,
+        letterSpacing: 3,
+        cursor: "pointer",
+        marginBottom: 16,
+        transition: "all 0.2s",
+      }}>
+        {scanning ? "⚡ ESCANEANDO..." : "⚡ ESCANEAR"}
+      </button>
+
+      <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+        <div style={{ flex: 1, background: "#0a1f0f", border: "1px solid #00ff6620", borderRadius: 8, padding: "10px", textAlign: "center" }}>
+          <div style={{ fontSize: 24, fontWeight: 900, color: "#00ff88" }}>{good.length}</div>
+          <div style={{ fontSize: 10, color: "#00ff8880" }}>VÁLIDAS</div>
+        </div>
+        <div style={{ flex: 1, background: "#1a0a0a", border: "1px solid #ff003320", borderRadius: 8, padding: "10px", textAlign: "center" }}>
+          <div style={{ fontSize: 24, fontWeight: 900, color: "#ff4455" }}>{bad.length}</div>
+          <div style={{ fontSize: 10, color: "#ff445580" }}>DESCARTADAS</div>
+        </div>
+        <div style={{ flex: 1, background: "#0d1520", border: "1px solid #1a2a3a", borderRadius: 8, padding: "10px", textAlign: "center" }}>
+          <div style={{ fontSize: 24, fontWeight: 900, color: "#aaa" }}>{signals.length}</div>
+          <div style={{ fontSize: 10, color: "#555" }}>TOTAL</div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        <button onClick={() => setShowAll(false)} style={{
+          flex: 1, padding: "8px", borderRadius: 7, border: "none", cursor: "pointer",
+          background: !showAll ? "#00ffcc" : "#111c2a",
+          color: !showAll ? "#000" : "#555",
+          fontWeight: 700, fontSize: 12, letterSpacing: 1,
+        }}>✅ SOLO VÁLIDAS</button>
+        <button onClick={() => setShowAll(true)} style={{
+          flex: 1, padding: "8px", borderRadius: 7, border: "none", cursor: "pointer",
+          background: showAll ? "#00ffcc" : "#111c2a",
+          color: showAll ? "#000" : "#555",
+          fontWeight: 700, fontSize: 12, letterSpacing: 1,
+        }}>📋 TODAS</button>
+      </div>
+
+      {displayed.length === 0 && (
+        <div style={{ textAlign: "center", padding: 40, color: "#444" }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>🔍</div>
+          <div>No hay señales que pasen los filtros</div>
+          <div style={{ fontSize: 12, marginTop: 4, color: "#333" }}>Ajusta los filtros o añade señales</div>
+        </div>
+      )}
+
+      {displayed.map(sig => (
+        <div key={sig.id} style={{
+          background: sig.ok ? "#0a1a0f" : "#130a0a",
+          border: `1px solid ${sig.ok ? "#00ff4430" : "#ff003320"}`,
+          borderLeft: `3px solid ${sig.ok ? "#00ff88" : "#ff3344"}`,
+          borderRadius: 10,
+          padding: 14,
+          marginBottom: 12,
+          position: "relative",
+        }}>
+          <button onClick={() => removeSignal(sig.id)} style={{
+            position: "absolute", top: 10, right: 10,
+            background: "none", border: "none", color: "#333", cursor: "pointer", fontSize: 16,
+          }}>✕</button>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 20, fontWeight: 900, color: "#fff" }}>{sig.pair}</span>
+              <span style={{
+                padding: "3px 10px", borderRadius: 5, fontSize: 11, fontWeight: 900, letterSpacing: 2,
+                background: sig.direction === "LONG" ? "#00aa4420" : "#aa000020",
+                color: sig.direction === "LONG" ? "#00ff88" : "#ff4455",
+                border: `1px solid ${sig.direction === "LONG" ? "#00ff4430" : "#ff334430"}`,
+              }}>{sig.direction}</span>
+            </div>
+            <span style={{ fontSize: 20, fontWeight: 900, color: sig.ok ? "#00ff88" : "#ff4455" }}>
+              {sig.ok ? "✅" : "❌"}
+            </span>
+          </div>
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+            <span style={{ padding: "2px 8px", borderRadius: 4, fontSize: 10, background: sig.volume >= filters.minVolume ? "#004433" : "#330011", color: sig.volume >= filters.minVolume ? "#00ffaa" : "#ff4455", border: `1px solid ${sig.volume >= filters.minVolume ? "#00ffaa30" : "#ff445530"}` }}>
+              VOL ×{sig.volume}
+            </span>
+            <span style={{ padding: "2px 8px", borderRadius: 4, fontSize: 10, background: "#001a2a", color: "#4499ff", border: "1px solid #4499ff30" }}>
+              RSI {sig.rsi}
+            </span>
+            <span style={{ padding: "2px 8px", borderRadius: 4, fontSize: 10, background: sig.confidence >= filters.minConfidence ? "#004433" : "#330011", color: sig.confidence >= filters.minConfidence ? "#00ffaa" : "#ff4455", border: `1px solid ${sig.confidence >= filters.minConfidence ? "#00ffaa30" : "#ff445530"}` }}>
+              {sig.confidence}% conf
+            </span>
+          </div>
+
+          {sig.tp1Price > 0 && (
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6, marginBottom: 10 }}>
+              {[
+                { label: "SL", pct: sig.sl, color: "#ff4455" },
+                { label: "TP1", pct: sig.tp1, color: "#00ff88" },
+                { label: "TP2", pct: sig.tp2, color: "#00ccff" },
+              ].map(item => (
+                <div key={item.label} style={{ background: "#0d1520", borderRadius: 6, padding: "6px 8px", textAlign: "center" }}>
+                  <div style={{ fontSize: 9, color: "#555", marginBottom: 2 }}>{item.label}</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: item.color }}>{item.pct > 0 ? "+" : ""}{item.pct}%</div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ fontSize: 10, lineHeight: 1.8 }}>
+            {sig.passes.map((p, i) => <div key={i} style={{ color: "#00aa66" }}>{p}</div>)}
+            {sig.reasons.map((r, i) => <div key={i} style={{ color: "#aa3344" }}>{r}</div>)}
+          </div>
+        </div>
+      ))}
+
+      <div style={{ marginTop: 16 }}>
+        {!adding ? (
+          <button onClick={() => setAdding(true)} style={{
+            width: "100%", padding: "12px", background: "#0d1520", border: "1px dashed #1e3048",
+            color: "#4499ff", borderRadius: 10, cursor: "pointer", fontSize: 13, fontWeight: 700,
+          }}>+ AÑADIR SEÑAL MANUALMENTE</button>
+        ) : (
+          <div style={{ background: "#0d1520", border: "1px solid #1e3048", borderRadius: 10, padding: 14 }}>
+            <div style={{ fontSize: 12, color: "#00ffcc", marginBottom: 12, letterSpacing: 2 }}>NUEVA SEÑAL</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              {[
+                { label: "PAR (ej: BTC)", key: "pair" },
+                { label: "PRECIO", key: "price" },
+                { label: "VOL ×", key: "volume" },
+                { label: "RSI", key: "rsi" },
+                { label: "CONFIANZA %", key: "confidence" },
+                { label: "SL %", key: "sl" },
+                { label: "TP1 %", key: "tp1" },
+                { label: "TP2 %", key: "tp2" },
+              ].map(f => (
+                <div key={f.key}>
+                  <div style={{ fontSize: 9, color: "#555", marginBottom: 3 }}>{f.label}</div>
+                  <input
+                    value={newSig[f.key]}
+                    onChange={e => setNewSig(s => ({ ...s, [f.key]: e.target.value }))}
+                    style={{ width: "100%", background: "#080c14", border: "1px solid #1e3048", color: "#fff", padding: "6px 8px", borderRadius: 6, fontSize: 13, boxSizing: "border-box" }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontSize: 9, color: "#555", marginBottom: 3 }}>DIRECCIÓN</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                {["LONG", "SHORT"].map(d => (
+                  <button key={d} onClick={() => setNewSig(s => ({ ...s, direction: d }))} style={{
+                    flex: 1, padding: "8px", borderRadius: 6, border: "none", cursor: "pointer",
+                    background: newSig.direction === d ? (d === "LONG" ? "#00ff88" : "#ff4455") : "#111c2a",
+                    color: newSig.direction === d ? "#000" : "#555",
+                    fontWeight: 900, fontSize: 12,
+                  }}>{d}</button>
+                ))}
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <button onClick={addSignal} style={{ flex: 1, padding: "10px", background: "#00ffcc", color: "#000", border: "none", borderRadius: 8, fontWeight: 900, cursor: "pointer" }}>AÑADIR</button>
+              <button onClick={() => setAdding(false)} style={{ flex: 1, padding: "10px", background: "#1a0a0a", color: "#ff4455", border: "1px solid #ff445530", borderRadius: 8, cursor: "pointer" }}>CANCELAR</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div style={{ textAlign: "center", marginTop: 20, fontSize: 10, color: "#222" }}>
+        No es asesoría financiera • Usa gestión de riesgo
+      </div>
+    </div>
+  );
+}
